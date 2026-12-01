@@ -21,3 +21,12 @@ msa="False"                  # "True": use alignments from start_pose/msa (or ms
 # align_on="target"                        # L-RMSD superposition: "target" (default) or "binder"
 # msa_dir="start_pose/msa"                 # alignments: <anything>_<chain>_paired.a3m / _unpaired.a3m per chain
 # af3_extra="data/af3_extra.yaml"          # extra AlphaFold3 sequence entries (see examples/af3_extra.yaml)
+
+# --- optional: design strategy and per-round annealing (v0.2.0; defaults reproduce v0.1.0) ---
+# design_strategy="max_mutations"          # "all" (default): redesign every designable interface residue each round
+#                                          # "max_mutations": each batch may change at most N residues; N is drawn from a
+#                                          # distribution that moves from "many" (early rounds) to "few" (late rounds)
+# max_mutations=10                         # cap on N in the first round (required with max_mutations)
+# min_mutations=1                          # lowest N (default 1); also the floor of the cap's decay
+# mutation_decay=0.9                       # per-round factor on the cap (default 1.0 = constant)
+# mpnn_decay=0.95                          # per-round factor on mpnn_t (default 1.0 = constant; stops at 0.1)

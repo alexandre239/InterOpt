@@ -11,15 +11,27 @@ import math
 import shutil
 import time
 import random
+import shlex
 
 from prody import parsePDB
 
 from mpnn import run_proteinmpnn_cf, mpnn_filter
 from af3_utils import prepare_af3_json
+from design_schedule import sample_mutation_number
 from generic_utils.pyrosetta_utils import calc_interface_pyrosetta
 from generic_utils.generic_utils import parse_residue_spec
 
-def gen_proteinmpnn_interface_designs(path, pdbfile, binder_chain, target_chains, samples, temperature, fixed_residues, verbose):
+def _bundle_setting(traj_dir, key):
+    """Value of `key` in the trajectory's *.bundle ('' if absent). The manager copies the bundle there."""
+    for bundle in glob.glob(os.path.join(traj_dir, '*.bundle')):
+        for line in open(bundle):
+            if line.startswith(key + '='):
+                parts = shlex.split(line.split('=', 1)[1])
+                return parts[0] if parts else ''
+    return ''
+
+def gen_proteinmpnn_interface_designs(path, pdbfile, binder_chain, target_chains, samples, temperature, fixed_residues, verbose,
+                                      design_strategy='all', max_mutations=None, min_mutations=1, iteration=0, max_iterations=20):
 
     if verbose:
         print('\n---------------------')
@@ -69,33 +81,59 @@ def gen_proteinmpnn_interface_designs(path, pdbfile, binder_chain, target_chains
         print(f"· Num. of sequences to sample:", samples)
         print(f"· Sampling temp.:", temperature)
 
-    mpnn_output = run_proteinmpnn_cf(pdbfile, binder_chain, ','.join(map(str, to_design_positions)), samples, temperature)
-
-    # Parse ProteinMPNN output
-    if verbose:
-        print("\nGenerated sequences:")
-
     mpnn_output_nr = {}
-    for i, seq in enumerate(mpnn_output['seq']):
-        name = f"mpnn_seq_{i:03}"
-        seq = str(seq)
-        score = float(mpnn_output['score'][i])
-        seqid = float(mpnn_output['seqid'][i])
 
-        # If sequence not seen before or new score is higher, update
-        if seq not in mpnn_output_nr or score > mpnn_output_nr[seq]['pMPNN']:
-            mpnn_output_nr[seq] = {
-                'sequence': seq,
-                'chain': binder_chain,
-                'pMPNN': score,
-                'seq_recovery': seqid
-            }
+    def _collect(mpnn_output, extra=None):
+        # Keep one entry per distinct sequence (the best-scoring one)
+        for i, seq in enumerate(mpnn_output['seq']):
+            seq = str(seq)
+            score = float(mpnn_output['score'][i])
+            seqid = float(mpnn_output['seqid'][i])
 
-        # if verbose:
-        #     print(name)
-        #     print(seq)
-        #     print(score)
-        #     print(seqid)
+            # If sequence not seen before or new score is higher, update
+            if seq not in mpnn_output_nr or score > mpnn_output_nr[seq]['pMPNN']:
+                mpnn_output_nr[seq] = {
+                    'sequence': seq,
+                    'chain': binder_chain,
+                    'pMPNN': score,
+                    'seq_recovery': seqid
+                }
+                if extra:
+                    mpnn_output_nr[seq].update(extra)
+
+    if design_strategy == 'all':
+        # Redesign every designable interface position in one ProteinMPNN call
+        mpnn_output = run_proteinmpnn_cf(pdbfile, binder_chain, ','.join(map(str, to_design_positions)), samples, temperature)
+
+        if verbose:
+            print("\nGenerated sequences:")
+        _collect(mpnn_output)
+
+    elif design_strategy == 'max_mutations':
+        # Split the samples into subsets; each subset may change at most n randomly chosen designable
+        # positions, with n drawn from a distribution that moves from "many" to "few" over the rounds
+        if max_mutations is None:
+            sys.exit("design_strategy 'max_mutations' needs max_mutations to be set.")
+        if len(to_design_positions) == 0:
+            sys.exit("No designable interface residues are left (all are fixed or there is no interface).")
+
+        nsubsets = 20
+        samples_subset = math.ceil(samples / nsubsets)
+        max_mut = min(int(max_mutations), len(to_design_positions))
+        print(f"Splitting mutation sampling into subsets of {samples_subset} sequences "
+              f"(at most {max_mut} mutations; {len(to_design_positions)} designable positions)")
+
+        for j in range(0, samples, samples_subset):
+            n_mut, probs = sample_mutation_number(max_mut, iteration, min_mutations, max_iterations)
+            positions = sorted(random.sample(to_design_positions, n_mut))
+            print(f" · [subset {j // samples_subset + 1}] {n_mut} mutation(s) allowed; designing positions {positions}")
+
+            mpnn_output = run_proteinmpnn_cf(pdbfile, binder_chain, ','.join(map(str, positions)), samples_subset, temperature)
+            _collect(mpnn_output, extra={'mutation_probs': probs,
+                                         'positions_for_redesign': '+'.join(map(str, positions))})
+
+    else:
+        sys.exit(f"Unknown design_strategy '{design_strategy}' (use 'all' or 'max_mutations').")
 
     return mpnn_output_nr
 
@@ -116,6 +154,10 @@ parser.add_argument("--msa", action="store_true", help="Run with MSA (recycled f
 parser.add_argument("--msa_dir", type=str, default="start_pose/msa", help="Folder (relative to the working dir) with *_<chain>_paired.a3m / *_unpaired.a3m per chain.")
 parser.add_argument("--af3_extra", type=str, default="", help="Optional YAML list of extra AF3 sequence entries (e.g. a ligand).")
 parser.add_argument("--fixed_residues", type=str, default="", help="Binder residues that must never be mutated, e.g. \"G:25,G:90-179\" (PDB numbering of the input pose). Empty = none.")
+parser.add_argument("--design_strategy", type=str, default=None, choices=["all", "max_mutations"], help="all: redesign every designable interface residue (default); max_mutations: limit the number of mutations per batch. Default: design_strategy of the trajectory bundle.")
+parser.add_argument("--max_mutations", type=int, default=None, help="Cap on mutations per batch (design_strategy max_mutations). Default: bundle.")
+parser.add_argument("--min_mutations", type=int, default=None, help="Minimum mutations per batch (default: bundle, else 1).")
+parser.add_argument("--max_iterations", type=int, default=None, help="Number of rounds over which the mutation number is annealed (default: bundle, else 20).")
 parser.add_argument("--template", type=str, default="", help="YAML with the binder structural template(s) (mmcifPath/queryIndices/templateIndices). Empty = none.")
 parser.add_argument("--target_template", type=str, default="", help="Comma-separated CIF template(s) for the target chains, in --target_chains order. Empty = none.")
 parser.add_argument("-v", "--verbose", action="store_true", help="Run in verbose mode.")
@@ -136,6 +178,14 @@ current_dir = os.path.join(PATH, f"round_{args.iteration:03}", f"t{args.trajecto
 os.makedirs(current_dir, exist_ok=True)
 print(f"Trajectory folder {current_dir} was created for redesign of {args.input_pdb}.")
 
+# --- Design strategy: command line, else trajectory bundle, else defaults (= v0.1.0 behaviour) ---
+design_strategy = args.design_strategy or _bundle_setting(current_dir, 'design_strategy') or 'all'
+_max_mut = args.max_mutations if args.max_mutations is not None else (_bundle_setting(current_dir, 'max_mutations') or None)
+max_mutations = int(_max_mut) if _max_mut not in (None, '') else None
+min_mutations = args.min_mutations if args.min_mutations is not None else int(_bundle_setting(current_dir, 'min_mutations') or 1)
+max_iterations = args.max_iterations if args.max_iterations is not None else int(_bundle_setting(current_dir, 'max_iterations') or 20)
+print(f"Design strategy: {design_strategy}" + (f" (max {max_mutations} / min {min_mutations} mutations, annealed over {max_iterations} rounds)" if design_strategy == 'max_mutations' else ""))
+
 mpnn_out_dir = f"{current_dir}/mpnn/"
 os.makedirs(mpnn_out_dir, exist_ok=True)
 # shutil.copy(args.input_pdb, mpnn_out_dir)
@@ -151,7 +201,9 @@ if _ignored:
 mpnn_out_yaml = os.path.join(mpnn_out_dir, 'sequences_nr.yaml')
 if not os.path.exists(mpnn_out_yaml):
 
-    mpnn_sequences = gen_proteinmpnn_interface_designs(mpnn_out_dir, args.input_pdb, args.binder_chain, target_chains, args.mpnn_samples, args.temperature, fixed_residues, verbose=True)
+    mpnn_sequences = gen_proteinmpnn_interface_designs(mpnn_out_dir, args.input_pdb, args.binder_chain, target_chains, args.mpnn_samples, args.temperature, fixed_residues, verbose=True,
+                                                       design_strategy=design_strategy, max_mutations=max_mutations,
+                                                       min_mutations=min_mutations, iteration=args.iteration, max_iterations=max_iterations)
 
     # -- Remove redundant ProteinMPNN sequences iteration-wise ---
     print(f"\nProteinMPNN generated {len(mpnn_sequences)} sequences.\n")

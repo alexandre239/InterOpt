@@ -229,21 +229,21 @@ process_bundle() {
   [[ "$msa" == "True" ]] && { MPNN_ARGS+=("$msa"); echo "MSA mode activated"; }
   # Add 
   jobid_mpnn="$(with_capacity_and_submit "$NUM_MPNN_JOBS" sbatch --parsable "${MPNN_ARGS[@]}")"
-  echo "[manager] → ProteinMPNN submitted: $jobid_mpnn" | tee -a "$LOGFILE"
+  echo "[manager] → ProteinMPNN submitted ($jobid_mpnn): ${MPNN_ARGS[*]}" | tee -a "$LOGFILE"
 
   # 2) Folding (AF3)
   local NUM_AF3_JOBS="$num_arrays"
   local jobid_fold
-  jobid_fold="$(with_capacity_and_submit "$NUM_AF3_JOBS" sbatch --parsable --dependency=afterok:$jobid_mpnn \
-      "$af3_sh" "$iteration" "$wpath" "$t")"
-  echo "[manager] → AF3 folding submitted (after $jobid_mpnn): $jobid_fold" | tee -a "$LOGFILE"
+  AF3_ARGS=("$af3_sh" "$iteration" "$wpath" "$t")
+  jobid_fold="$(with_capacity_and_submit "$NUM_AF3_JOBS" sbatch --parsable --dependency=afterok:$jobid_mpnn "${AF3_ARGS[@]}")"
+  echo "[manager] → AF3 folding submitted ($jobid_fold; after $jobid_mpnn): ${AF3_ARGS[*]}" | tee -a "$LOGFILE"
 
   # 3) Dataset generation & prefiltering
   local NUM_ANALYSIS_JOBS="$num_arrays"
   local jobid_data
-  jobid_data="$(with_capacity_and_submit "$NUM_ANALYSIS_JOBS" sbatch --parsable --dependency=afterok:$jobid_fold \
-      "$analysis_sh" "$wpath" "$iteration" "$binder_chain" "$target_chains" "$interopt_path" "$t" "$num_arrays" "$full_output")"
-  echo "[manager] → Analysis submitted (after $jobid_fold): $jobid_data" | tee -a "$LOGFILE"
+  ANALYSIS_ARGS=("$analysis_sh" "$wpath" "$iteration" "$binder_chain" "$target_chains" "$interopt_path" "$t" "$num_arrays" "$full_output")
+  jobid_data="$(with_capacity_and_submit "$NUM_ANALYSIS_JOBS" sbatch --parsable --dependency=afterok:$jobid_fold "${ANALYSIS_ARGS[@]}")"
+  echo "[manager] → Analysis submitted ($jobid_data; after $jobid_fold): ${ANALYSIS_ARGS[*]}" | tee -a "$LOGFILE"
 
   # 4) Top-k selection & MHMC
   local NUM_TOPKMCMC_JOBS=1
@@ -251,7 +251,7 @@ process_bundle() {
   #  · Define main args
   MCMC_ARGS=("$topk_mcmc_sh" "$wpath" "$iteration" "$t")
   jobid_mcmc="$(with_capacity_and_submit "$NUM_TOPKMCMC_JOBS" sbatch --parsable --dependency=afterany:$jobid_data "${MCMC_ARGS[@]}")"
-  echo "[manager] → Top-k & MHMC submitted (after $jobid_data): $jobid_mcmc" | tee -a "$LOGFILE"
+  echo "[manager] → Top-k & MHMC submitted ($jobid_mcmc; after $jobid_data): ${MCMC_ARGS[*]}" | tee -a "$LOGFILE"
 
   # 6) Mark done
   mkdir -p "$PROCESSED/round_$(printf "%03d" "$iteration")"

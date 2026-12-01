@@ -34,6 +34,17 @@ verbose="${17:-}"  # optional argument
 [[ "$msa_dir" == "-" ]] && msa_dir="start_pose/msa"
 [[ "$af3_extra" == "-" ]] && af3_extra=""
 
+# --- Skip if this trajectory was already designed (makes resubmitting safe) ---
+SOURCE_BASE="${path}/round_$(printf "%03d" "$iteration")/t${t}/mpnn"
+AF3_BASE="${path}/round_$(printf "%03d" "$iteration")/t${t}/af3"
+if [[ -f "$SOURCE_BASE/sequences_nr.yaml" && -d "$AF3_BASE" && -n "$(find "$AF3_BASE" -mindepth 1 -print -quit 2>/dev/null)" ]]; then
+  echo "ProteinMPNN output and AlphaFold3 inputs already exist in round $iteration, t$t. Skipping redesign step."
+  exit 0
+fi
+mkdir -p "$SOURCE_BASE"
+START_TIME=$(date +%s)
+echo "[$(date +'%Y-%m-%d %H:%M:%S')] started on $(hostname)" | tee "$SOURCE_BASE/proteinmpnn_runtime.txt"
+
 # --- Set up other args ---
 mpnn_pool_path="$path"/mpnn_pool/mpnn_seq_pool.db   # user working dir; folder/file names are fixed
 mkdir -p "$path"/mpnn_pool
@@ -80,4 +91,12 @@ fi
 
 echo "${interopt_path}"
 python "${interopt_path}"/pipeline/1_proteinmpnn/proteinmpnn_redesign.py "${ARGS[@]}"
+rc=$?
+
+END_TIME=$(date +%s)
+{
+  echo "[$(date +'%Y-%m-%d %H:%M:%S')] finished on $(hostname) (exit code $rc)"
+  echo "Total time elapsed: $(awk -v s="$START_TIME" -v e="$END_TIME" 'BEGIN{printf "%.2f", (e-s)/60}') minutes"
+} | tee -a "$SOURCE_BASE/proteinmpnn_runtime.txt"
+exit "$rc"
 

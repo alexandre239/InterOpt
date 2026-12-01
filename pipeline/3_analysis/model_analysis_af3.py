@@ -227,6 +227,11 @@ def run_prefiltering(data : dict,
     print(prefiltering_metrics)
 
     for metric, cutoff in prefiltering_metrics.items():
+        if 'plddt' in metric and 0 < float(cutoff) <= 1:
+            print(f"[WARNING] Prefilter cutoff {metric}={cutoff}: pLDDT is on a 0-100 scale here, so this cutoff "
+                  f"will never reject anything. Use e.g. {metric}: 70.")
+
+    for metric, cutoff in prefiltering_metrics.items():
 
         if 'rmsd' in metric:
             if data[metric] > cutoff:

@@ -56,6 +56,10 @@ ARGS=(
     --max_designs "$max_designs"
     --num_arrays "$num_arrays"
     --mpnn_t "$mpnn_t"
+    --mpnn_decay "${mpnn_decay:-1.0}"
+    --design_strategy "${design_strategy:-all}"
+    --min_mutations "${min_mutations:-1}"
+    --mutation_decay "${mutation_decay:-1.0}"
     --mpnn_samples "$mpnn_samples"
     --scoring_function "$scoring_function"
     --template "${template:-}"
@@ -69,6 +73,10 @@ ARGS=(
 )
 
 # --- Add optional arguments if provided ---
+if [[ -n "${max_mutations:-}" ]]; then
+    ARGS+=(--max_mutations "$max_mutations")
+fi
+
 if [[ "$msa" == "True" ]]; then
     echo "MSA enabled"
     ARGS+=(--msa)

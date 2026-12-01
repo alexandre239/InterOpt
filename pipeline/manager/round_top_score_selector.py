@@ -6,7 +6,20 @@ import shutil
 
 def _get_bundlenames(df, r):
 
-    return [f"{r}_{t}_{mpnn_seq}" for mpnn_seq, t in zip(df['id'], df['traj'])]
+    names = []
+    for mpnn_seq, t, pdb in zip(df['id'], df['traj'], df['model_pdb_path']):
+        if '/start_pose/' in pdb:
+            # the starting pose itself: bundles are named after the file (as in job_enqueuer.sh / topk_mcmc.py)
+            names.append(os.path.splitext(os.path.basename(pdb))[0])
+            continue
+        # ./round_NNN/tN/af3/<array dir>/<design id>/... -> the name topk_mcmc.py gave the bundle of this design.
+        # For a new design this is the current round/trajectory; for a parent kept alive it is its own.
+        parts = pdb.split('/')
+        if len(parts) > 5 and parts[1].startswith('round_'):
+            names.append(f"{parts[1]}_{parts[2]}_{parts[5]}")
+        else:
+            names.append(f"{r}_{t}_{mpnn_seq}")
+    return names
 
 def _move_bundles(bundles, inbox, waitlist):
     error_flag=False
@@ -52,8 +65,6 @@ def main(round_path, scoring_function, top_n=50, verbose=False):
                 continue
             
             df = pd.read_csv(traj_topk_file)
-            if df.empty:
-                continue
 
             # --- Keeping only accepted designs ---
             accepted_designs_file = os.path.join(traj, 'accepted_designs_pdb_paths.txt')
@@ -66,7 +77,17 @@ def main(round_path, scoring_function, top_n=50, verbose=False):
                 for l in f:
                     acc_designs.append(l.strip())
 
-            df_acc = df[df['model_pdb_path'].isin(acc_designs)].copy()
+            df_acc = df[df['model_pdb_path'].isin(acc_designs)].copy() if not df.empty else pd.DataFrame()
+
+            # No child was accepted: the chain stays at its parent. topk_mcmc.py then lists the parent as the only accepted
+            # design (for the first trajectories), so it takes part in the selection with its own metrics.
+            if df_acc.empty and len(acc_designs) == 1:
+                parent_metrics = os.path.join(os.path.dirname(acc_designs[0]), 'metrics.csv')
+                if os.path.exists(parent_metrics):
+                    df_acc = pd.read_csv(parent_metrics)
+                    print(f"No accepted child in {traj}: keeping its parent {acc_designs[0]} in the chain.")
+                else:
+                    print(f"[WARNING] No accepted child in {traj} and no metrics for its parent at {parent_metrics}.")
 
             if verbose:
                 print(f"TRAJECTORY: {traj}")
@@ -77,6 +98,9 @@ def main(round_path, scoring_function, top_n=50, verbose=False):
             if not df_acc.empty:
                 df_acc.loc[:,'traj']=trajname
                 all_traj_topk_lst.append(df_acc)
+        if len(all_traj_topk_lst) == 0:
+            print(f"[WARNING] - No accepted designs found in {round_path}; nothing to promote to {next_r}.")
+            return
         all_traj_topk = pd.concat(all_traj_topk_lst, axis=0)
         topn_df = all_traj_topk.sort_values(by=scoring_function, ascending=False).head(int(top_n))
         topn_df.to_csv(topn_metrics, index=False)

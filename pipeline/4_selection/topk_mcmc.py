@@ -8,6 +8,7 @@ import subprocess
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))   # InterOpt shared modules
 from count_designs import count_designs
+from design_schedule import next_mpnn_temperature, next_max_mutations
 
 def find_metrics_files(base_af3_dir, iteration, verbose=False):
     pattern = os.path.join(
@@ -56,6 +57,7 @@ def write_pipeline_bundle(
     path, unique_id, next_iteration, pdb, max_iterations, max_designs, num_arrays,
     mpnn_t, next_boltzmann_t, boltzmann_decay, scoring_function, mpnn_samples, msa, template, target_template, ref_pose, prefiltering_yaml, fixed_residues, msa_dir, af3_extra, align_on, full_output,
     binder_chain, target_chains,
+    mpnn_decay=1.0, design_strategy='all', max_mutations='', min_mutations=1, mutation_decay=1.0,
     t=0, force=0,
     verbose="verbose",
     interopt_path="/gpfs/projects/ehpc350/alexandre/proteinmpnn_pipeline",
@@ -104,6 +106,11 @@ def write_pipeline_bundle(
         tmp.write(w("num_arrays",     num_arrays        ))
         tmp.write(w("mpnn_t",         mpnn_t            ))
         tmp.write(w("boltzmann_t",    next_boltzmann_t       ))
+        tmp.write(w("mpnn_decay",     mpnn_decay        ))
+        tmp.write(w("design_strategy", design_strategy  ))
+        tmp.write(w("max_mutations",  max_mutations     ))
+        tmp.write(w("min_mutations",  min_mutations     ))
+        tmp.write(w("mutation_decay", mutation_decay    ))
         tmp.write(w("boltzmann_decay",    boltzmann_decay       ))
         tmp.write(w("scoring_function", scoring_function))
         tmp.write(w("mpnn_samples",   mpnn_samples      ))
@@ -154,6 +161,11 @@ def main():
     parser.add_argument("--num_arrays", type=int, required=True, help="Number of arrays.")
     parser.add_argument("--mpnn_samples", type=int, help="Number of ProteinMPNN sequences to generate.")
     parser.add_argument("--mpnn_t", type=float, help="Temperature factor for ProteinMPNN gen.")
+    parser.add_argument("--mpnn_decay", type=float, default=1.0, help="Per-round factor applied to the ProteinMPNN temperature (1 = no decay).")
+    parser.add_argument("--design_strategy", type=str, default="all", choices=["all", "max_mutations"], help="ProteinMPNN design strategy.")
+    parser.add_argument("--max_mutations", type=int, default=None, help="Mutation cap per batch (design_strategy max_mutations).")
+    parser.add_argument("--min_mutations", type=int, default=1, help="Floor for the mutation cap and the per-batch mutation number.")
+    parser.add_argument("--mutation_decay", type=float, default=1.0, help="Per-round factor applied to the mutation cap (1 = no decay).")
     parser.add_argument("--msa", action="store_true", help="Run with MSA (recycled from start pose's).")
     parser.add_argument("--template", type=str, default="", help="YAML with the binder structural template(s).")
     parser.add_argument("--target_template", type=str, default="", help="Comma-separated target-chain template CIF(s).")
@@ -307,6 +319,10 @@ def main():
     # --- Update parameters for next round ---
     next_iteration   = int(args.iteration)+1
     next_boltzmann_t = _apply_boltzmann_decay(args.boltzmann_t, args.boltzmann_decay)
+    next_mpnn_t      = next_mpnn_temperature(args.mpnn_t, args.mpnn_decay)
+    next_max_mut     = (next_max_mutations(args.max_mutations, args.mutation_decay, args.min_mutations)
+                        if args.design_strategy == 'max_mutations' and args.max_mutations is not None
+                        else (args.max_mutations if args.max_mutations is not None else ''))
 
     if os.path.exists(accepted_designs_path):
         with open(accepted_designs_path, 'r') as f:
@@ -314,10 +330,13 @@ def main():
                 pdb = l.strip()
 
                 # get unique id data
-                pdb_r    = pdb.split('/')[1]
-                pdb_t    = pdb.split('/')[2]
-                mpnn_seq = pdb.split('/')[5]
-                unique_id = f"{pdb_r}_{pdb_t}_{mpnn_seq}"
+                if '/start_pose/' not in pdb:
+                    pdb_r    = pdb.split('/')[1]
+                    pdb_t    = pdb.split('/')[2]
+                    mpnn_seq = pdb.split('/')[5]
+                    unique_id = f"{pdb_r}_{pdb_t}_{mpnn_seq}"
+                else:   # the starting pose itself: name it like the enqueuer does
+                    unique_id = os.path.splitext(os.path.basename(pdb))[0]
                 
                 # enqueue next iteration bundle
                 print("Queuing next iteration via bundle...")
@@ -333,7 +352,12 @@ def main():
                     # Variable params
                     next_iteration   = next_iteration,
                     next_boltzmann_t = next_boltzmann_t,
-                    mpnn_t           = args.mpnn_t,
+                    mpnn_t           = next_mpnn_t,
+                    mpnn_decay       = args.mpnn_decay,
+                    design_strategy  = args.design_strategy,
+                    max_mutations    = next_max_mut,
+                    min_mutations    = args.min_mutations,
+                    mutation_decay   = args.mutation_decay,
                     scoring_function = args.scoring_function,
                     
                     # Constant params

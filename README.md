@@ -1,6 +1,6 @@
 # InterOpt
 
-**v0.1.0** — an iterative protein–protein interface optimisation pipeline.
+**v0.2.0** — an iterative protein–protein interface optimisation pipeline.
 
 InterOpt redesigns a **binder** against one or more fixed **target** chains over successive
 generations. Each round proposes sequences with ProteinMPNN, folds the complexes with
@@ -71,10 +71,22 @@ Shell-style `KEY="value"` lines; a commented template is in [`examples/config.bu
 | `msa` | yes | `"True"` to use alignments, otherwise `"False"` (single-sequence) |
 | `fixed_residues` | no | binder residues that are never mutated, e.g. `"G:25,G:90-179"` (PDB numbering of the starting complex) |
 | `template`, `target_template` | no | structural templates (above) |
-| `prefiltering_yaml` | no | `{metric: cutoff}` YAML; a design must pass every cutoff to be selected. Metrics containing `rmsd` must be ≤ cutoff, the others ≥ |
+| `prefiltering_yaml` | no | `{metric: cutoff}` YAML; a design must pass every cutoff to be selected. Metrics containing `rmsd` must be ≤ cutoff, the others ≥. pLDDT is on a **0–100** scale (e.g. `plddt_binder: 70`); a warning is printed if a pLDDT cutoff is ≤ 1 |
 | `align_on` | no | `target` (default): superpose on the target chain(s), L-RMSD of the binder; `binder`: superpose on the binder, L-RMSD of each target chain (reported as their mean) |
 | `msa_dir` | no | alignment folder (default `start_pose/msa`) |
 | `af3_extra` | no | YAML list of extra AlphaFold3 sequence entries (e.g. a ligand or ion) |
+| `design_strategy` | no | `all` (default): redesign every designable interface residue each round. `max_mutations`: see below |
+| `max_mutations`, `min_mutations` | with `max_mutations` | cap on residues changed per batch in round 0 (required), and the lowest allowed (default 1) |
+| `mutation_decay`, `mpnn_decay` | no | per-round factors on the mutation cap and on `mpnn_t` (default 1.0 = constant) |
+
+### Design strategies
+
+- **`all`** (default) redesigns all designable interface residues of the parent in every round.
+- **`max_mutations`** splits the ProteinMPNN samples into 20 batches. Each batch may change at most *N* residues, picked at random from the designable interface residues (never a fixed residue). *N* is drawn between `min_mutations` and the cap with probability proportional to *N*<sup>α</sup>, where α moves linearly from +1 in round 0 (many mutations favoured) to −1 in the last round, `max_iterations` (few mutations favoured). `mutation_decay` additionally shrinks the cap each round, and `mpnn_decay` lowers the sampling temperature (it stops at 0.1; a value already below 0.1 is only held, never raised).
+
+With the default keys, v0.2.0 behaves like v0.1.0.
+
+If none of a parent's children is accepted, the parent stays in the chain and is tried again in the next round (for the first two trajectories, t0 and t1). The round selector ranks it with its own metrics.
 
 ## How it works
 
@@ -113,7 +125,7 @@ ipSAE is computed by `tools/ipsae.py` (Dunbrack lab, MIT — see [LICENSE](LICEN
 interopt.sh                 start or resume a run
 examples/                   commented config.bundle, prefilter / template / extra-sequence YAMLs
 pipeline/                   what SLURM runs: manager/, 1_proteinmpnn/, 2_folding/, 3_analysis/, 4_selection/
-lib/                        shared Python modules
+lib/                        shared Python modules (incl. design_schedule.py: mutation-number sampling, annealing)
 tools/                      interopt_postprocessing.py, ipsae.py, mpnn_pool/ (pool maintenance)
 ```
 

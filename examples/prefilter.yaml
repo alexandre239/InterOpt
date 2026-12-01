@@ -1,4 +1,6 @@
 # Cutoffs a prediction must pass before it can be selected: {metric column: cutoff}.
 # Metrics containing "rmsd" must be <= cutoff; every other metric must be >= cutoff.
+# Scales: pLDDT metrics are 0-100 (e.g. 70); pTM / ipTM are 0-1; lrmsd is in angstrom.
+plddt_binder: 70
 ptm_binder: 0.7
 lrmsd: 20

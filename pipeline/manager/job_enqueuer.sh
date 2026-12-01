@@ -15,7 +15,8 @@ QUEUE_ROOT="${path}/job_factory"
 WAITLIST="$QUEUE_ROOT/waitlist/round_$(printf "%03d" "$iteration")"
 LOGS="$QUEUE_ROOT/logs"
 LOGFILE="$LOGS/manager_$(date +%Y%m%d).log"
-mkdir -p "$WAITLIST"
+INBOX="$QUEUE_ROOT/inbox/round_$(printf "%03d" "$iteration")"
+mkdir -p "$WAITLIST" "$INBOX"
 
 readonly interopt_path="/gpfs/projects/ehpc350/alexandre/proteinmpnn_pipeline"
 readonly count_designs_py="$interopt_path"/lib/count_designs.py
@@ -60,6 +61,23 @@ else
     echo; echo "### SINGLE-SEQUENCE MODE ACTIVATED ###"; echo
 fi
 
+# --- Per-round annealing ---
+# Round 0 uses the settings of config.bundle as written. The following rounds are written by topk_mcmc.py with the
+# decay already applied; this only matters when a run is started or resumed at iteration > 0.
+design_strategy="${design_strategy:-all}"
+mpnn_decay="${mpnn_decay:-1.0}"
+mutation_decay="${mutation_decay:-1.0}"
+min_mutations="${min_mutations:-1}"
+max_mutations="${max_mutations:-}"
+if (( iteration > 0 )); then
+  # a floor only stops a decaying value; it never raises one that is already below it
+  mpnn_t=$(awk -v t="$mpnn_t" -v d="$mpnn_decay" -v i="$iteration" 'BEGIN{v=t*d^i; f=(t<0.1?t:0.1); if (d<1 && v<f) v=f; printf "%.10g", v}')
+  boltzmann_t=$(awk -v t="$boltzmann_t" -v d="$boltzmann_decay" -v i="$iteration" 'BEGIN{v=t*d^i; if (v<0.001) v=0.001; printf "%.10g", v}')
+  if [[ "$design_strategy" == "max_mutations" && -n "$max_mutations" ]]; then
+    max_mutations=$(awk -v m="$max_mutations" -v d="$mutation_decay" -v i="$iteration" -v lo="$min_mutations" 'BEGIN{v=m*d^i; r=sprintf("%.0f", v); f=(m<lo?m:lo); if (d<1 && r<f) r=f; printf "%d", r}')
+  fi
+fi
+
 # --- Setting up unique naming ---
 if [[ $pdb == ./round_* ]]; then
     PARENT_ROUND=$(echo "$pdb" | cut -d'/' -f2)
@@ -73,7 +91,12 @@ fi
 # ==============
 # WRITING BUNDLE
 # ==============
-bundle_path="$WAITLIST/${UNIQ_NAME}.bundle"
+# Round 0 goes straight to the inbox so the manager picks it up; later rounds wait to be promoted by the round selector
+if [[ "$iteration" -eq 0 ]]; then
+  bundle_path="$INBOX/${UNIQ_NAME}.bundle"
+else
+  bundle_path="$WAITLIST/${UNIQ_NAME}.bundle"
+fi
 touch "$bundle_path"
 
 w() { printf '%s=%q\n' "$1" "$2"; }
@@ -98,6 +121,11 @@ w() { printf '%s=%q\n' "$1" "$2"; }
   w mpnn_t "$mpnn_t"
   w boltzmann_t "$boltzmann_t"
   w boltzmann_decay "$boltzmann_decay"
+  w mpnn_decay "$mpnn_decay"
+  w design_strategy "$design_strategy"
+  w max_mutations "$max_mutations"
+  w min_mutations "$min_mutations"
+  w mutation_decay "$mutation_decay"
   w scoring_function "$scoring_function"
   w mpnn_samples "$mpnn_samples"
   w template "${template:-}"
@@ -123,4 +151,4 @@ w() { printf '%s=%q\n' "$1" "$2"; }
   # any extra knobs you want to tweak centrally can be added similarly
 } > "$bundle_path"
 
-echo "Enqueued bundle: $bundle_path"
+echo "Iteration $iteration - enqueued bundle: $bundle_path"

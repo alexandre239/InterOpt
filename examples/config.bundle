@@ -1,0 +1,23 @@
+# InterOpt run settings. Copy to <workdir>/config.bundle and edit. Shell syntax: KEY="value".
+# Relative paths are relative to the working directory.
+
+# --- required --------------------------------------------------------------
+binder_chain="B"             # chain ID to redesign
+target_chains="A"            # chain ID(s) kept fixed, comma-separated ("A" or "A,C" ...)
+ref_pose="structures/reference_complex.pdb"   # reference complex (same chain IDs) for L-RMSD
+max_designs=20000            # stop after this many designs
+mpnn_samples=200             # ProteinMPNN sequences per parent (divisible by 10)
+mpnn_t=0.1                   # ProteinMPNN sampling temperature
+boltzmann_t=0.01             # Metropolis-Hastings temperature
+boltzmann_decay=0.5          # per-round factor applied to boltzmann_t
+scoring_function="ipsae_min_avg"   # metric column to maximise
+msa="False"                  # "True": use alignments from start_pose/msa (or msa_dir)
+
+# --- optional --------------------------------------------------------------
+# fixed_residues="B:10-25,B:88"            # binder residues never mutated (PDB numbering of the start pose)
+# template="data/template.yaml"            # AlphaFold3 templates for the binder (see examples/template.yaml)
+# target_template="structures/target_A.cif"  # one CIF per target chain, comma-separated, in target_chains order
+# prefiltering_yaml="data/prefilter.yaml"  # cutoffs a design must pass (see examples/prefilter.yaml)
+# align_on="target"                        # L-RMSD superposition: "target" (default) or "binder"
+# msa_dir="start_pose/msa"                 # alignments: <anything>_<chain>_paired.a3m / _unpaired.a3m per chain
+# af3_extra="data/af3_extra.yaml"          # extra AlphaFold3 sequence entries (see examples/af3_extra.yaml)

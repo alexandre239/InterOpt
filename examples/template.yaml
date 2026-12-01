@@ -1,0 +1,5 @@
+# One AlphaFold3 template for the binder (or a list of such mappings).
+# queryIndices[i] of the designed sequence is copied from templateIndices[i] of the template (0-based).
+mmcifPath: structures/binder_template.cif
+queryIndices: [0, 1, 2, 3, 4]
+templateIndices: [0, 1, 2, 3, 4]

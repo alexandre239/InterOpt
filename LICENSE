@@ -1,0 +1,39 @@
+MIT License
+
+Copyright (c) 2026 Alexandre Casadesus Llimos
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+THIRD-PARTY COMPONENTS
+
+scripts/ipsae.py
+    ipSAE scoring script by Roland Dunbrack (Fox Chase Cancer Center),
+    version 3, April 6 2025. Distributed under the MIT license; the original
+    header and attribution are retained in the file.
+    https://www.biorxiv.org/content/10.1101/2025.02.10.637595v1
+
+    That script also implements metrics from:
+      pDockQ  - Bryant, Pozzati & Elofsson, Nat Commun 2022
+      pDockQ2 - Zhu, Shenoy, Kundrotas & Elofsson, Bioinformatics 2023
+      LIS     - Kim, Hu, Comjean, Rodiger, Mohr & Perrimon, bioRxiv 2024
+
+DAlphaBall is Rosetta-derived and is NOT redistributed here. Supply it from
+your own Rosetta or BindCraft installation.

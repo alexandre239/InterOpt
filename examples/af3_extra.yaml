@@ -1,0 +1,4 @@
+# Extra AlphaFold3 sequence entries appended to every input, e.g. an ion or ligand.
+- ligand:
+    id: ["X"]
+    ccdCodes: ["ZN"]

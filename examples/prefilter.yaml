@@ -1,0 +1,4 @@
+# Cutoffs a prediction must pass before it can be selected: {metric column: cutoff}.
+# Metrics containing "rmsd" must be <= cutoff; every other metric must be >= cutoff.
+ptm_binder: 0.7
+lrmsd: 20

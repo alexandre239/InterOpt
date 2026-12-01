@@ -1,0 +1,21 @@
+# Run artefacts and data that do not belong in the repository
+*.db
+*.db.backup-*
+/mpnn_pool/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# SLURM logs and job output
+slurm-*.out
+logs/
+*.err
+
+# Jupyter / editor scratch
+.ipynb_checkpoints/
+.DS_Store
+*.swp
+
+# Deprecated / unused code kept locally, not published
+depr/

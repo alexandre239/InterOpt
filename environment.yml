@@ -1,0 +1,36 @@
+name: interopt
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  - numpy<2.0.0
+  - pandas
+  - scipy
+  - biopython
+  - pdbfixer
+  - tqdm
+  - pyyaml
+  - fsspec
+  - libgfortran5
+  # JAX / ColabDesign (ProteinMPNN) stack
+  - chex
+  - dm-haiku
+  - flax<0.10.0
+  - dm-tree
+  - joblib
+  - ml-collections
+  - immutabledict
+  - optax
+  - jax>=0.4,<=0.6.0
+  - jaxlib>=0.4,<=0.6.0=*cuda*
+  - cuda-nvcc
+  - cudnn
+  # PyRosetta is distributed under its own licence: install it yourself
+  # (https://www.pyrosetta.org/downloads) or uncomment the next line if your
+  # licence allows installing it from the conda channel.
+  # - pyrosetta
+  - pip:
+      - prody
+      - more-itertools
+      - git+https://github.com/sokrypton/ColabDesign.git

@@ -41,7 +41,7 @@ set +e
 
 module load singularity
 module load cuda/12.8
-source activate /gpfs/projects/ehpc350/BindCraft/BindCraft_env
+source activate "${INTEROPT_ENV:-/gpfs/projects/ehpc350/BindCraft/BindCraft_env}"   # conda env from environment.yml
 
 set -u
 

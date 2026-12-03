@@ -132,8 +132,14 @@ tools/                      interopt_postprocessing.py, ipsae.py, mpnn_pool/ (po
 ## Requirements
 
 - A SLURM cluster with GPUs, and AlphaFold3 (run through Singularity in `pipeline/2_folding/folding_af3.sh`)
-- Python with NumPy, Pandas, PyYAML, ProDy, BioPython, tqdm, more-itertools
-- [ColabDesign](https://github.com/sokrypton/ColabDesign) (ProteinMPNN) and PyRosetta (interface residues)
+- A conda environment built from [environment.yml](environment.yml) (NumPy, Pandas, PyYAML, ProDy, BioPython, tqdm, more-itertools, JAX, [ColabDesign](https://github.com/sokrypton/ColabDesign) for ProteinMPNN):
+
+  ```sh
+  conda env create -f environment.yml -p /path/to/interopt_env
+  export INTEROPT_ENV=/path/to/interopt_env   # activated by the pipeline scripts
+  ```
+
+- PyRosetta (interface residues), installed separately under its own licence
 
 ## Before first use
 
@@ -144,7 +150,7 @@ grep -rnE "ehpc|/gpfs/" --include=*.sh --include=*.py .
 ```
 
 namely the `#SBATCH --account` / `--qos` lines, the absolute `interopt_path` (the location of
-this repository), the conda environment that is activated, and the AlphaFold3 module / container
+this repository), the conda environment (set `INTEROPT_ENV`), and the AlphaFold3 module / container
 paths in `pipeline/2_folding/folding_af3.sh` and `af3_child_retry.sh`.
 
 ## License
